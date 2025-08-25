@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { shallow } from "zustand/shallow";
 import type { PlayerNode, NeighborMap } from "@/types/data";
 
 type Filters = {
@@ -47,7 +48,20 @@ export const useUI = create<State>((set, get) => ({
     set({ nodes, nodesById, neighbors, years: yearList, ready: true });
   },
 
-  setFilters: (f) => set({ filters: { ...get().filters, ...f } }),
+  setFilters: (f) => set((state) => ({ 
+    filters: { ...state.filters, ...f } 
+  })),
+  
   setHovered: (id) => set({ hoveredId: id }),
   setSelected: (id) => set({ selectedId: id }),
 }));
+
+// Export selectors for better performance
+export const useFilters = () => useUI((state) => state.filters);
+export const useHoveredId = () => useUI((state) => state.hoveredId);
+export const useSelectedId = () => useUI((state) => state.selectedId);
+export const useNodes = () => useUI((state) => state.nodes);
+export const useNodesById = () => useUI((state) => state.nodesById);
+export const useNeighbors = () => useUI((state) => state.neighbors);
+export const useReady = () => useUI((state) => state.ready);
+export const useYears = () => useUI((state) => state.years);

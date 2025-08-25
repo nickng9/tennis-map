@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useCallback } from "react";
 import { useData } from "@/lib/useData";
 import { useUI } from "@/lib/store";
 import Controls from "@/components/Controls";
@@ -14,16 +14,32 @@ export default function Home() {
   const { nodes, neighbors, ready } = useData();
   const { filters, setHovered, setSelected, selectedId } = useUI();
 
+  // Memoize filtered nodes to prevent unnecessary recalculations
   const filtered: PlayerNode[] = useMemo(() => {
+    if (!nodes.length) return [];
+    
     return nodes.filter((n) =>
       (filters.tour === "ALL" || n.tour === filters.tour) &&
       (filters.surface === "All" || n.surface === filters.surface) &&
       (filters.year === "All" || n.year === filters.year) &&
       (filters.query.trim() === "" || n.player.toLowerCase().includes(filters.query.toLowerCase()))
     );
-  }, [nodes, filters]);
+  }, [nodes, filters.tour, filters.surface, filters.year, filters.query]);
 
+  // Memoize nodesByIdAll to prevent object recreation
+  const nodesByIdAll = useMemo(() => {
+    return Object.fromEntries(nodes.map(n => [n.id, n]));
+  }, [nodes]);
+
+  // Memoize canvas size
   const [canvasSize] = useState({ w: 1100, h: 680 });
+
+  // Memoize color function to prevent recreation
+  const colorFunction = useCallback((n: PlayerNode) => colorForNode(n, filters.colorBy), [filters.colorBy]);
+
+  // Memoize handlers to prevent unnecessary re-renders
+  const handleHover = useCallback((id?: string) => setHovered(id), [setHovered]);
+  const handleSelect = useCallback((id?: string) => setSelected(id), [setSelected]);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 relative">
@@ -53,7 +69,7 @@ export default function Home() {
           <div className="flex items-center justify-center gap-3">
             <span className="text-sm text-white/50">Version</span>
             <span className="px-3 py-1 rounded-full bg-gradient-to-r from-blue-500/20 to-purple-500/20 border border-blue-500/30 text-blue-300 text-sm font-medium">
-              v0.2
+              v0.3
             </span>
           </div>
         </header>
@@ -81,13 +97,13 @@ export default function Home() {
               </div>
               <ScatterCanvas
                 nodes={filtered}
-                nodesByIdAll={Object.fromEntries(nodes.map(n => [n.id, n]))}
+                nodesByIdAll={nodesByIdAll}
                 neighbors={neighbors}
                 width={canvasSize.w}
                 height={canvasSize.h}
-                colorOf={(n) => colorForNode(n, filters.colorBy)}
-                onHover={setHovered}
-                onSelect={setSelected}
+                colorOf={colorFunction}
+                onHover={handleHover}
+                onSelect={handleSelect}
                 highlightId={selectedId}
                 ready={ready}
                 colorBy={filters.colorBy}

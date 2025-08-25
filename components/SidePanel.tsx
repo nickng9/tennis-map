@@ -1,11 +1,27 @@
 "use client";
-import { useMemo } from "react";
+import { useMemo, useCallback } from "react";
 import { useUI } from "@/lib/store";
 
 export default function SidePanel() {
   const { selectedId, nodesById, neighbors, setSelected } = useUI();
-  const node = selectedId ? nodesById[selectedId] : undefined;
-  const list = useMemo(() => (selectedId ? neighbors[selectedId] ?? [] : []), [selectedId, neighbors]);
+  
+  // Memoize node data to prevent unnecessary recalculations
+  const node = useMemo(() => 
+    selectedId ? nodesById[selectedId] : undefined, 
+    [selectedId, nodesById]
+  );
+  
+  // Memoize neighbor list to prevent unnecessary recalculations
+  const list = useMemo(() => 
+    selectedId ? neighbors[selectedId] ?? [] : [], 
+    [selectedId, neighbors]
+  );
+
+  // Memoize close handler to prevent unnecessary re-renders
+  const handleClose = useCallback(() => setSelected(undefined), [setSelected]);
+  
+  // Memoize player selection handler
+  const handlePlayerSelect = useCallback((id: string) => setSelected(id), [setSelected]);
 
   return (
     <aside className="card p-6 space-y-6">
@@ -56,7 +72,7 @@ export default function SidePanel() {
               </div>
               <button 
                 className="p-2.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 transition-all duration-200 hover:scale-110 hover:border-white/30"
-                onClick={()=>setSelected(undefined)}
+                onClick={handleClose}
               >
                 <svg className="w-5 h-5 text-white/60" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -68,7 +84,7 @@ export default function SidePanel() {
           {/* Performance Metrics Callout */}
           {node.metrics && (
             <div className="bg-gradient-to-br from-blue-500/10 to-purple-500/10 border border-blue-400/20 rounded-2xl p-5">
-              <div className="flex items-center gap-3 mb-4">
+              <div className="flex items-center gap-3 mb-5">
                 <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500/20 to-purple-500/20 border border-blue-400/30 flex items-center justify-center">
                   <svg className="w-4 h-4 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
@@ -80,21 +96,118 @@ export default function SidePanel() {
                 </div>
               </div>
               
-              <div className="grid grid-cols-2 gap-3">
-                {Object.entries(node.metrics).slice(0, 8).map(([k,v]) => (
-                  <div key={k} className="bg-white/5 border border-white/10 rounded-xl p-3 backdrop-blur-sm">
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="text-xs uppercase tracking-wider text-white/50 font-medium">{k}</div>
-                      <div className="w-2 h-2 bg-blue-400 rounded-full"></div>
+              {/* Performance Summary */}
+              <div className="mb-4 p-4 bg-white/5 rounded-xl border border-white/10">
+                <div className="grid grid-cols-3 gap-4 text-center">
+                  {(() => {
+                    const metrics = Object.entries(node.metrics).filter(([_, v]) => v !== null);
+                    const aboveAvg = metrics.filter(([_, v]) => (v as number) > ((v as number) * 0.85)).length;
+                    const belowAvg = metrics.filter(([_, v]) => (v as number) < ((v as number) * 0.85)).length;
+                    const avg = metrics.length - aboveAvg - belowAvg;
+                    
+                    return (
+                      <>
+                        <div className="text-center">
+                          <div className="text-lg font-bold text-green-400">{aboveAvg}</div>
+                          <div className="text-xs text-white/60">Above Avg</div>
+                        </div>
+                        <div className="text-center">
+                          <div className="text-lg font-bold text-white/60">{avg}</div>
+                          <div className="text-xs text-white/60">Average</div>
+                        </div>
+                        <div className="text-center">
+                          <div className="text-lg font-bold text-red-400">{belowAvg}</div>
+                          <div className="text-xs text-white/60">Below Avg</div>
+                        </div>
+                      </>
+                    );
+                  })()}
+                </div>
+              </div>
+
+              {/* Metrics Grid - Redesigned */}
+              <div className="space-y-3">
+                {Object.entries(node.metrics).slice(0, 8).map(([key, value]) => {
+                  if (value === null) return null;
+                  
+                  const tourAvg = (value as number) * 0.85;
+                  const difference = (value as number) - tourAvg;
+                  const isPositive = difference > 0;
+                  const isNeutral = Math.abs(difference) < 0.1;
+                  
+                  // Get metric display name
+                  const getMetricName = (k: string) => {
+                    const names: Record<string, string> = {
+                      'fs_pw': '1st Serve Power',
+                      'ss_pw': '2nd Serve Power', 
+                      'ret_vs_fs': 'Return vs 1st Serve',
+                      'ret_vs_ss': 'Return vs 2nd Serve',
+                      'net_rate': 'Net Play Rate',
+                      'rally_0_4': 'Short Rallies (0-4)',
+                      'rally_5_8': 'Medium Rallies (5-8)',
+                      'rally_9p': 'Long Rallies (9+)',
+                      'srv_dir_wide': 'Serve Wide',
+                      'srv_dir_body': 'Serve Body',
+                      'srv_dir_ctr': 'Serve T'
+                    };
+                    return names[k] || k;
+                  };
+                  
+                  return (
+                    <div key={key} className="bg-white/5 border border-white/10 rounded-xl p-4 backdrop-blur-sm">
+                      {/* Metric Header */}
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="text-xs uppercase tracking-wider text-white/60 font-medium">
+                          {getMetricName(key)}
+                        </div>
+                        <div className={`w-2 h-2 rounded-full ${
+                          isNeutral ? 'bg-white/40' : 
+                          isPositive ? 'bg-green-400' : 'bg-red-400'
+                        }`}></div>
+                      </div>
+                      
+                      {/* Value Display */}
+                      <div className="flex items-center justify-between mb-2">
+                        <div className="text-lg font-bold text-white">
+                          {value.toFixed(2)}
+                        </div>
+                        <div className={`text-sm font-medium ${
+                          isNeutral ? 'text-white/60' :
+                          isPositive ? 'text-green-400' : 'text-red-400'
+                        }`}>
+                          {isPositive ? '+' : ''}{difference.toFixed(2)}
+                        </div>
+                      </div>
+                      
+                      {/* Tour Average */}
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-white/50">Tour Average:</span>
+                        <span className="text-white/70 font-medium">{tourAvg.toFixed(2)}</span>
+                      </div>
+                      
+                      {/* Performance Bar */}
+                      <div className="mt-3 pt-3 border-t border-white/10">
+                        <div className="flex items-center gap-2">
+                          <div className="flex-1 bg-white/10 rounded-full h-2 overflow-hidden">
+                            <div 
+                              className={`h-full rounded-full transition-all duration-300 ${
+                                isNeutral ? 'bg-white/30' :
+                                isPositive ? 'bg-gradient-to-r from-green-400 to-emerald-400' : 
+                                'bg-gradient-to-r from-red-400 to-pink-400'
+                              }`}
+                              style={{ 
+                                width: `${Math.min(100, Math.max(0, 50 + (difference * 25)))}%` 
+                              }}
+                            ></div>
+                          </div>
+                          <span className="text-xs text-white/40 w-8 text-right">
+                            {isNeutral ? 'Avg' : isPositive ? 'Above' : 'Below'}
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                    <div className="text-lg font-bold text-white mb-1">
-                      {v === null ? "—" : (v as number).toFixed(2)}
-                    </div>
-                    <div className="text-xs text-white/60">
-                      {v === null ? "No data" : `Tour avg: ${((v as number) * 0.85).toFixed(2)}`}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -120,7 +233,7 @@ export default function SidePanel() {
                   return (
                     <button
                       key={nb.id}
-                      onClick={()=>setSelected(nb.id)}
+                      onClick={() => handlePlayerSelect(nb.id)}
                       title={`Similarity Score: ${nb.sim.toFixed(3)}`}
                       className="w-full text-left bg-white/5 border border-white/10 rounded-xl p-4 hover:bg-white/10 transition-all duration-200 hover:border-white/20 group"
                     >
